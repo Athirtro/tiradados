@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="color-scheme" content="dark">
+  <title>TiraDados</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <pre class="logo" aria-label="TiraDados">+=============================+
+|  T I R A D A D O S  v1.0    |
+|  -- lanzador de dados --    |
++=============================+</pre>
+      <p class="sub">TOCA UN DADO PARA LANZAR</p>
+    </header>
+
+    <main class="stage" aria-live="polite">
+      <div class="die-label" id="die-label">[ d20 ]</div>
+      <pre class="die-art" id="die-art">
+        .---------.
+       / \       / \
+      /   \     /   \
+     /-----\---/-----\
+     \     / \ /     /
+      \   /   X   \ /
+       \ / \ / \ / \
+        X   X   X   \
+       / \ / \ / \   \
+      /   X   X   \   \
+     /   / \ / \   \  /
+    /   /   X   \   \/
+    \  / \ / \ / \  /
+     \/   X   X   \/
+      \ / \ / \ /
+       X   X   X
+        \ / \ /
+         '---'
+      </pre>
+      <div class="result-wrap">
+        <div class="result" id="result">20</div>
+        <div class="result-hint" id="result-hint">LISTO PARA TIRAR</div>
+      </div>
+    </main>
+
+    <section class="controls" aria-label="Seleccion de dados">
+      <div class="dice-grid" id="dice-grid">
+        <button class="die-btn" data-sides="2"  aria-label="Tirar dado de 2 caras">d2</button>
+        <button class="die-btn" data-sides="4"  aria-label="Tirar dado de 4 caras">d4</button>
+        <button class="die-btn" data-sides="6"  aria-label="Tirar dado de 6 caras">d6</button>
+        <button class="die-btn" data-sides="8"  aria-label="Tirar dado de 8 caras">d8</button>
+        <button class="die-btn" data-sides="10" aria-label="Tirar dado de 10 caras">d10</button>
+        <button class="die-btn" data-sides="12" aria-label="Tirar dado de 12 caras">d12</button>
+        <button class="die-btn active" data-sides="20" aria-label="Tirar dado de 20 caras">d20</button>
+        <button class="die-btn" data-sides="100" aria-label="Tirar dado de 100 caras">d100</button>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span id="status">OFFLINE / LOCAL</span>
+      <span class="blink" id="cursor">█</span>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
