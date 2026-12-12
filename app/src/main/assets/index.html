@@ -10,22 +10,11 @@
 </head>
 <body>
   <div class="app">
-    <div class="bg-art" aria-hidden="true">
-      <ascii-art piece="planetscale" mono></ascii-art>
-    </div>
-
     <div class="overlay">
-      <header class="header">
-        <div class="brand">TIRADADOS</div>
-        <div class="sub">RULETA / TAP PARA LANZAR</div>
-      </header>
-
       <main class="stage" aria-live="polite">
-        <div class="result-label" id="result-label">D20</div>
         <div class="glitch-wrap">
           <ascii-art id="result-glitch" piece="glitch" options='{"text":"20"}'></ascii-art>
         </div>
-        <div class="result-hint" id="result-hint">DESLIZA Y TOCA PARA LANZAR</div>
       </main>
 
       <section class="picker" aria-label="Selector de dado">
@@ -38,7 +27,6 @@
             </div>
           </div>
         </div>
-        <div class="picker-help">rueda / arrastra • tap para lanzar</div>
       </section>
     </div>
   </div>

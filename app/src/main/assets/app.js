@@ -1,6 +1,6 @@
 /**
- * Prototipo 3: fondo planet-scale + valor central glitch + ruleta vertical big-text.
- * Usa ascii.rest via <script type="module" src="https://ascii.rest/ascii.js"> (remoto, solo prototipo).
+ * Prototipo 3: ruleta vertical + valor central glitch (ascii.rest).
+ * Minimalista B/N. Sin fondo, sin textos extra.
  */
 (() => {
   'use strict';
@@ -29,10 +29,8 @@
   const pickerWindow = document.getElementById('picker-window');
   const pickerTrack = document.getElementById('picker-track');
   const resultGlitch = document.getElementById('result-glitch');
-  const resultLabel = document.getElementById('result-label');
-  const resultHint = document.getElementById('result-hint');
 
-  let index = DICE.indexOf(20); // empieza en d20
+  let index = DICE.indexOf(20);
   if (index < 0) index = 0;
   let offset = 0; // px de arrastre en curso
   let dragging = false;
@@ -60,12 +58,10 @@
       item.className = 'picker-item';
       item.dataset.sides = String(sides);
 
-      // ascii.rest big-text para la opcion
       const art = document.createElement('ascii-art');
       art.setAttribute('piece', 'big-text');
       art.setAttribute('options', JSON.stringify({ text: 'D' + sides }));
-      // fallback visible antes de que cargue ascii.js
-      art.textContent = 'D' + sides;
+      art.textContent = 'D' + sides; // fallback
 
       item.appendChild(art);
       pickerTrack.appendChild(item);
@@ -73,14 +69,12 @@
   }
 
   function clampIndex(i) {
-    // bucle infinito
     return mod(i, DICE.length);
   }
 
   function render(animate = true) {
     const h = itemH();
-    // mostrar item seleccionado en el centro (fila 2 de 3 visibles)
-    const y = -(index * h) + h + offset;
+    const y = -(index * h) + h + offset; // item seleccionado al centro (3 visibles)
     pickerTrack.classList.toggle('no-anim', !animate);
     pickerTrack.style.transform = 'translateY(' + y + 'px)';
 
@@ -88,13 +82,10 @@
     items.forEach((el, i) => {
       el.classList.toggle('selected', i === mod(index, DICE.length));
     });
-
-    resultLabel.textContent = 'D' + currentSides();
   }
 
   function snapToNearest() {
     const h = itemH();
-    // convertir offset arrastrado en pasos
     const steps = Math.round(-offset / h);
     if (steps !== 0) {
       index = clampIndex(index + steps);
@@ -110,17 +101,13 @@
   }
 
   function setResult(value) {
-    // Actualiza la pieza glitch con el valor
     resultGlitch.setAttribute('options', JSON.stringify({ text: String(value) }));
   }
 
   function rollSelected() {
     const sides = currentSides();
-    // pequeño feedback: mostrar ruido rápido y luego valor
-    resultHint.textContent = 'TIRANDO D' + sides + '...';
     setResult('...');
 
-    // animación breve manual (cambia valores) antes del resultado final
     const ticks = 8;
     let n = 0;
     const timer = setInterval(() => {
@@ -129,10 +116,8 @@
         clearInterval(timer);
         const value = safeRoll(sides);
         setResult(String(value));
-        resultHint.textContent = 'RESULTADO: D' + sides + ' = ' + value;
         return;
       }
-      // valor temporal
       const temp = 1 + Math.floor(Math.random() * sides);
       setResult(String(temp));
     }, 70);
@@ -140,7 +125,6 @@
 
   // ---------- Interacción ruleta ----------
   function onPointerDown(e) {
-    // solo botón principal para mouse
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     dragging = true;
     moved = false;
@@ -157,7 +141,6 @@
     if (Math.abs(dy) > 6) moved = true;
     offset = startOffset + dy;
 
-    // si arrastra más de 1 item, desplazar índice en vivo para sensación infinita
     const h = itemH();
     while (offset > h / 2) { offset -= h; index = clampIndex(index - 1); startOffset -= h; }
     while (offset < -h / 2) { offset += h; index = clampIndex(index + 1); startOffset += h; }
@@ -186,7 +169,6 @@
   function onWheel(e) {
     e.preventDefault();
     const now = Date.now();
-    // limitar velocidad de wheel
     if (now - lastWheelAt < 50) return;
     lastWheelAt = now;
     const dir = e.deltaY > 0 ? 1 : (e.deltaY < 0 ? -1 : 0);
@@ -196,8 +178,6 @@
   // ---------- Init ----------
   buildItems();
   setResult('20');
-  resultLabel.textContent = 'D20';
-  resultHint.textContent = 'DESLIZA Y TOCA PARA LANZAR';
   render(false);
 
   pickerWindow.addEventListener('pointerdown', onPointerDown);
@@ -205,10 +185,5 @@
   pickerWindow.addEventListener('pointerup', onPointerUp);
   pickerWindow.addEventListener('pointercancel', onPointerCancel);
   pickerWindow.addEventListener('wheel', onWheel, { passive: false });
-
-  // Recalcular al redimensionar (cambia altura de item en responsive)
   window.addEventListener('resize', () => render(false));
-
-  // Por si ascii.js tarda, forzar texto fallback ya visible
-  // (los ascii-art tienen textContent fallback).
 })();
