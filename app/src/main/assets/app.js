@@ -1,378 +1,222 @@
 /**
- * TiraDados - lógica de dados + animación ASCII 2D.
- * Sin dependencias, sin red, sin historial.
- * RNG: crypto.getRandomValues() con rejection sampling.
+ * TiraDados - prototipo 3 (migrado a Android/offline).
+ * Ruleta vertical + valor central glitch.
+ * Animaciones ASCII locales basadas en piezas de ascii.rest (MIT).
  */
+import { mount } from './vendor/mount.js';
+import * as glitch from './vendor/glitch.js';
+import * as bigText from './vendor/big-text.js';
+
 (() => {
   'use strict';
 
-  // ---------------- RNG seguro ----------------
-  function randomUint32() {
-    const buf = new Uint32Array(1);
-    crypto.getRandomValues(buf);
-    return buf[0];
-  }
+  const DICE = [2, 4, 6, 8, 10, 12, 20, 100];
+  const ITEM_H_DEFAULT = 70;
 
-  function rollDie(sides) {
-    // rejection sampling para evitar sesgo de módulo
-    const maxUint = 0xFFFFFFFF;
-    const limit = Math.floor((maxUint + 1) / sides) * sides; // múltiplo mayor de sides dentro de 2^32
-    if (limit === 0) {
-      // caso teórico para sides > 2^32, no aplica aquí
-      return (randomUint32() % sides) + 1;
+  // ---------- RNG ----------
+  function safeRoll(sides) {
+    const c = window.crypto || window.msCrypto;
+    if (c && typeof c.getRandomValues === 'function') {
+      const maxUint = 0xFFFFFFFF;
+      const limit = Math.floor((maxUint + 1) / sides) * sides;
+      const buf = new Uint32Array(1);
+      let x;
+      do {
+        c.getRandomValues(buf);
+        x = buf[0];
+      } while (x >= limit);
+      return (x % sides) + 1;
     }
-    let x;
-    do {
-      x = randomUint32();
-    } while (x >= limit);
-    return (x % sides) + 1;
-  }
-
-  function rollDieFallback(sides) {
-    // Fallback solo si Web Crypto no existe (improbable en WebView moderno).
     return Math.floor(Math.random() * sides) + 1;
   }
 
-  function safeRoll(sides) {
-    if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
-      return rollDie(sides);
+  // ---------- DOM ----------
+  const pickerWindow = document.getElementById('picker-window');
+  const pickerTrack = document.getElementById('picker-track');
+  const resultEl = document.getElementById('result-glitch');
+
+  let index = DICE.indexOf(20);
+  if (index < 0) index = 0;
+  let offset = 0;
+  let dragging = false;
+  let pointerId = null;
+  let startY = 0;
+  let startOffset = 0;
+  let moved = false;
+  let lastWheelAt = 0;
+
+  let stopResult = null;
+  const stopItems = [];
+
+  function itemH() {
+    const first = pickerTrack.querySelector('.picker-item');
+    return first ? first.getBoundingClientRect().height : ITEM_H_DEFAULT;
+  }
+
+  function mod(n, m) { return ((n % m) + m) % m; }
+
+  function currentSides() {
+    return DICE[mod(index, DICE.length)];
+  }
+
+  function clearResult() {
+    if (typeof stopResult === 'function') {
+      try { stopResult(); } catch (_) {}
+      stopResult = null;
     }
-    return rollDieFallback(sides);
   }
 
-  // ---------------- Plantillas ASCII por dado ----------------
-  // Cada forma es una función (value, phase) => string.
-  // phase: 0..N-1 frames de "rodando"; phase === -1 significa resultado final.
-  // Las formas son 2D estilizadas (no 3D), cambian según la cantidad de lados.
-
-  function padCenter(text, width) {
-    const s = String(text);
-    if (s.length >= width) return s;
-    const left = Math.floor((width - s.length) / 2);
-    return ' '.repeat(left) + s + ' '.repeat(width - s.length - left);
-  }
-
-  function placeValue(lines, value, row, colStart, width) {
-    const chars = lines.map(l => l.split(''));
-    const v = padCenter(value, width);
-    for (let i = 0; i < v.length; i++) {
-      const r = row;
-      const c = colStart + i;
-      if (chars[r] && c >= 0 && c < chars[r].length) chars[r][c] = v[i];
+  function setResult(value) {
+    clearResult();
+    resultEl.textContent = '';
+    try {
+      stopResult = mount(resultEl, glitch, { text: String(value) });
+    } catch (err) {
+      console.error('glitch mount error', err);
+      resultEl.textContent = String(value);
     }
-    return chars.map(r => r.join(''));
   }
 
-  function scrambleDigits(len, sides) {
-    let out = '';
-    for (let i = 0; i < len; i++) out += String(Math.floor(Math.random() * 10));
-    // a veces mostrar un número válido para dar sensación de "rodando"
-    if (Math.random() < 0.45) {
-      const v = String(1 + Math.floor(Math.random() * sides));
-      return padCenter(v, len);
+  function buildItems() {
+    // stop previous mounts
+    while (stopItems.length) {
+      const s = stopItems.pop();
+      try { s && s(); } catch (_) {}
     }
-    return out;
-  }
+    pickerTrack.innerHTML = '';
 
-  // Utilidad: reemplaza caracteres internos de una plantilla con ruido
-  function noiseize(art, intensity, sides) {
-    const noiseChars = '#*+x%=~:.';
-    return art.split('').map(ch => {
-      if (ch === ' ' || ch === '\n') return ch;
-      // conservar borde para que la forma siga siendo reconocible
-      if ('/\\_|-.+\':`^<>[](){}'.indexOf(ch) !== -1 && Math.random() > intensity * 0.4) return ch;
-      if (Math.random() < intensity) {
-        if (Math.random() < 0.35) {
-          return String(1 + Math.floor(Math.random() * Math.min(sides, 10)) % 10);
-        }
-        return noiseChars[Math.floor(Math.random() * noiseChars.length)];
+    DICE.forEach((sides) => {
+      const item = document.createElement('div');
+      item.className = 'picker-item';
+      item.dataset.sides = String(sides);
+
+      const pre = document.createElement('pre');
+      pre.className = 'ascii-pre';
+      pre.textContent = 'D' + sides; // fallback
+      item.appendChild(pre);
+      pickerTrack.appendChild(item);
+
+      try {
+        const stop = mount(pre, bigText, { text: 'D' + sides });
+        stopItems.push(stop);
+      } catch (err) {
+        console.error('big-text mount error', err);
       }
-      return ch;
-    }).join('');
-  }
-
-  const SHAPES = {
-    2: (value, rolling) => {
-      const v = rolling ? scrambleDigits(1, 2) : String(value);
-      return [
-        "      .-------.      ",
-        "    .'         '.    ",
-        "   /   .-----.   \\   ",
-        "  |   /       \\   |  ",
-        "  |  |  " + padCenter(v, 5) + "  |  |  ",
-        "  |   \\       /   |  ",
-        "   \\   '-----'   /   ",
-        "    '.         .'    ",
-        "      '-------'      ",
-        "      <  D 2  >       "
-      ].join('\n');
-    },
-
-    4: (value, rolling) => {
-      const v = rolling ? scrambleDigits(1, 4) : String(value);
-      return [
-        "          /\\          ",
-        "         /  \\         ",
-        "        /    \\        ",
-        "       /      \\       ",
-        "      /  " + padCenter(v, 4) + "  \\      ",
-        "     /          \\     ",
-        "    /            \\    ",
-        "   /--------------\\   ",
-        "  /________________\\  ",
-        "       < D 4 >        "
-      ].join('\n');
-    },
-
-    6: (value, rolling) => {
-      const v = rolling ? scrambleDigits(1, 6) : String(value);
-      return [
-        "    +-------------+   ",
-        "    |             |   ",
-        "    |             |   ",
-        "    |    " + padCenter(v, 5) + "    |   ",
-        "    |             |   ",
-        "    |             |   ",
-        "    +-------------+   ",
-        "       [ D 6 ]        "
-      ].join('\n');
-    },
-
-    8: (value, rolling) => {
-      const v = rolling ? scrambleDigits(1, 8) : String(value);
-      return [
-        "          /\\          ",
-        "         /  \\         ",
-        "        /    \\        ",
-        "       /      \\       ",
-        "      /  " + padCenter(v, 4) + "  \\      ",
-        "     /          \\     ",
-        "    /            \\    ",
-        "    \\            /    ",
-        "     \\          /     ",
-        "      \\        /      ",
-        "       \\      /       ",
-        "        \\    /        ",
-        "         \\  /         ",
-        "          \\/          ",
-        "       < D 8 >        "
-      ].join('\n');
-    },
-
-    10: (value, rolling) => {
-      const v = rolling ? scrambleDigits(2, 10) : String(value);
-      return [
-        "          /\\          ",
-        "         /  \\         ",
-        "        /    \\        ",
-        "       /      \\       ",
-        "      /  " + padCenter(v, 4) + "  \\      ",
-        "     /----------\\     ",
-        "    /\\          /\\    ",
-        "   /  \\        /  \\   ",
-        "  /    \\      /    \\  ",
-        " /      \\    /      \\ ",
-        " \\      /    \\      / ",
-        "  \\    /      \\    /  ",
-        "   \\  /        \\  /   ",
-        "    \\/          \\/    ",
-        "       < D 10 >       "
-      ].join('\n');
-    },
-
-    12: (value, rolling) => {
-      const v = rolling ? scrambleDigits(2, 12) : String(value);
-      return [
-        "        .------.        ",
-        "      .'        '.      ",
-        "     /            \\     ",
-        "    /              \\    ",
-        "   |    " + padCenter(v, 6) + "    |   ",
-        "   |                |   ",
-        "   |                |   ",
-        "    \\              /    ",
-        "     \\            /     ",
-        "      '.        .'      ",
-        "        '------'        ",
-        "       < D 12 >         "
-      ].join('\n');
-    },
-
-    20: (value, rolling) => {
-      const v = rolling ? scrambleDigits(2, 20) : String(value);
-      return [
-        "        .-------.       ",
-        "       / \\     / \\      ",
-        "      /   \\   /   \\     ",
-        "     /-----\\-/-----\\    ",
-        "     \\  " + padCenter(v, 5) + "  / \\     /    ",
-        "      \\   /---\\   /     ",
-        "       \\ /     \\ /      ",
-        "        X       X       ",
-        "       / \\     / \\      ",
-        "      /   \\   /   \\     ",
-        "     /-----\\-/-----\\    ",
-        "     \\     / \\     /    ",
-        "      \\   /   \\   /     ",
-        "       \\ /     \\ /      ",
-        "        '-------'       ",
-        "       <  D 20  >       "
-      ].join('\n');
-    },
-
-    100: (value, rolling) => {
-      const v = rolling ? scrambleDigits(3, 100) : String(value);
-      return [
-        "      .----%----.      ",
-        "     / \\       / \\     ",
-        "    /   \\     /   \\    ",
-        "   /-----\\---/-----\\   ",
-        "   \\     / % \\     /   ",
-        "    \\   /-----\\   /    ",
-        "     \\ / " + padCenter(v, 5) + " \\ /     ",
-        "      X---------X      ",
-        "     / \\ " + padCenter('D%', 5) + " / \\     ",
-        "    /   \\-----/   \\    ",
-        "   /-----\\   /-----\\   ",
-        "   \\     / \\ /     /   ",
-        "    \\   /   X   \\ /    ",
-        "     \\ / \\ / \\ / \\     ",
-        "      '---%---%--'     ",
-        "      <  D 100  >      "
-      ].join('\n');
-    }
-  };
-
-  function getShape(sides, value, rolling) {
-    const fn = SHAPES[sides];
-    if (!fn) return String(value);
-    const base = fn(value, rolling);
-    if (!rolling) return base;
-    // en rolling, aplicar ruido leve conservando la silueta
-    return noiseize(base, 0.22, sides);
-  }
-
-  // ---------------- Estado UI ----------------
-  const dieArtEl = document.getElementById('die-art');
-  const resultEl = document.getElementById('result');
-  const resultHintEl = document.getElementById('result-hint');
-  const dieLabelEl = document.getElementById('die-label');
-  const statusEl = document.getElementById('status');
-  const diceGridEl = document.getElementById('dice-grid');
-  const buttons = Array.from(document.querySelectorAll('.die-btn[data-sides]'));
-
-  let currentSides = 20;
-  let rolling = false;
-  let rollTimer = null;
-  let rollToken = 0;
-
-  const REDUCED_MOTION = window.matchMedia &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  function setActiveButton(sides) {
-    buttons.forEach(btn => {
-      const isActive = Number(btn.dataset.sides) === sides;
-      btn.classList.toggle('active', isActive);
     });
   }
 
-  function render(sides, value, isRolling) {
-    dieLabelEl.textContent = '[ d' + sides + ' ]';
-    dieArtEl.textContent = getShape(sides, value, isRolling);
-    resultEl.textContent = String(value);
-    resultEl.classList.toggle('rolling', !!isRolling);
+  function clampIndex(i) {
+    return mod(i, DICE.length);
   }
 
-  function stopRollTimer() {
-    if (rollTimer !== null) {
-      clearInterval(rollTimer);
-      rollTimer = null;
+  function render(animate = true) {
+    const h = itemH();
+    const y = -(index * h) + h + offset; // item seleccionado al centro (3 visibles)
+    pickerTrack.classList.toggle('no-anim', !animate);
+    pickerTrack.style.transform = 'translateY(' + y + 'px)';
+
+    const items = pickerTrack.querySelectorAll('.picker-item');
+    items.forEach((el, i) => {
+      el.classList.toggle('selected', i === mod(index, DICE.length));
+    });
+  }
+
+  function snapToNearest() {
+    const h = itemH();
+    const steps = Math.round(-offset / h);
+    if (steps !== 0) {
+      index = clampIndex(index + steps);
     }
+    offset = 0;
+    render(true);
   }
 
-  function finishRoll(sides, finalValue, token) {
-    if (token !== rollToken) return;
-    stopRollTimer();
-    rolling = false;
-    buttons.forEach(b => b.disabled = false);
-    render(sides, finalValue, false);
-    resultHintEl.textContent = 'RESULTADO: d' + sides + ' = ' + finalValue;
-    statusEl.textContent = 'OFFLINE / LOCAL';
+  function moveBySteps(steps) {
+    index = clampIndex(index + steps);
+    offset = 0;
+    render(true);
   }
 
-  function startRoll(sides) {
-    if (rolling) return;
-    rolling = true;
-    currentSides = sides;
-    setActiveButton(sides);
-    buttons.forEach(b => b.disabled = true);
+  function rollSelected() {
+    const sides = currentSides();
+    setResult('...');
 
-    const finalValue = safeRoll(sides);
-    const token = ++rollToken;
-
-    // Animación corta: 10 fps, ~600ms (6 frames) + reveal.
-    const frameMs = 100;
-    const totalFrames = REDUCED_MOTION ? 1 : 6;
-    let frame = 0;
-
-    resultHintEl.textContent = 'TIRANDO d' + sides + '...';
-    statusEl.textContent = 'ROLLING...';
-
-    const tick = () => {
-      if (token !== rollToken) return;
-      if (frame >= totalFrames) {
-        finishRoll(sides, finalValue, token);
+    const ticks = 8;
+    let n = 0;
+    const timer = setInterval(() => {
+      n++;
+      if (n >= ticks) {
+        clearInterval(timer);
+        const value = safeRoll(sides);
+        setResult(String(value));
         return;
       }
-      // valor temporal para "ruido" visual
-      const tempValue = 1 + Math.floor(Math.random() * sides);
-      render(sides, tempValue, true);
-      frame += 1;
-    };
+      const temp = 1 + Math.floor(Math.random() * sides);
+      setResult(String(temp));
+    }, 70);
+  }
 
-    tick(); // primer frame inmediato
-    if (totalFrames > 1) {
-      rollTimer = setInterval(() => {
-        if (frame >= totalFrames) {
-          finishRoll(sides, finalValue, token);
-        } else {
-          tick();
-        }
-      }, frameMs);
-    } else {
-      // reduced motion: revelar rápido pero dejando el estado final claro
-      setTimeout(() => finishRoll(sides, finalValue, token), 120);
+  // ---------- Interacción ruleta ----------
+  function onPointerDown(e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    dragging = true;
+    moved = false;
+    pointerId = e.pointerId;
+    startY = e.clientY;
+    startOffset = offset;
+    pickerWindow.classList.add('dragging');
+    pickerWindow.setPointerCapture && pickerWindow.setPointerCapture(e.pointerId);
+  }
+
+  function onPointerMove(e) {
+    if (!dragging || e.pointerId !== pointerId) return;
+    const dy = e.clientY - startY;
+    if (Math.abs(dy) > 6) moved = true;
+    offset = startOffset + dy;
+
+    const h = itemH();
+    while (offset > h / 2) { offset -= h; index = clampIndex(index - 1); startOffset -= h; }
+    while (offset < -h / 2) { offset += h; index = clampIndex(index + 1); startOffset += h; }
+    render(false);
+  }
+
+  function onPointerUp(e) {
+    if (!dragging || e.pointerId !== pointerId) return;
+    dragging = false;
+    pickerWindow.classList.remove('dragging');
+    const wasTap = !moved;
+    snapToNearest();
+    if (wasTap) {
+      rollSelected();
     }
   }
 
-  // ---------------- Eventos ----------------
-  diceGridEl.addEventListener('click', (ev) => {
-    const btn = ev.target.closest('.die-btn[data-sides]');
-    if (!btn) return;
-    const sides = Number(btn.dataset.sides);
-    if (!Number.isFinite(sides) || sides < 2) return;
-    startRoll(sides);
-  });
+  function onPointerCancel(e) {
+    if (!dragging || e.pointerId !== pointerId) return;
+    dragging = false;
+    pickerWindow.classList.remove('dragging');
+    offset = 0;
+    render(true);
+  }
 
-  // Evitar zoom por doble tap en algunos navegadores móviles
-  let lastTouchEnd = 0;
-  document.addEventListener('touchend', (e) => {
+  function onWheel(e) {
+    e.preventDefault();
     const now = Date.now();
-    if (now - lastTouchEnd <= 300) {
-      e.preventDefault();
-    }
-    lastTouchEnd = now;
-  }, { passive: false });
-
-  // ---------------- Init ----------------
-  function init() {
-    const initialSides = 20;
-    const initialValue = 20;
-    setActiveButton(initialSides);
-    render(initialSides, initialValue, false);
-    resultHintEl.textContent = 'LISTO PARA TIRAR';
-    statusEl.textContent = 'OFFLINE / LOCAL';
+    if (now - lastWheelAt < 50) return;
+    lastWheelAt = now;
+    const dir = e.deltaY > 0 ? 1 : (e.deltaY < 0 ? -1 : 0);
+    if (dir) moveBySteps(dir);
   }
 
-  init();
+  // ---------- Init ----------
+  buildItems();
+  setResult('20');
+  render(false);
+
+  pickerWindow.addEventListener('pointerdown', onPointerDown);
+  pickerWindow.addEventListener('pointermove', onPointerMove);
+  pickerWindow.addEventListener('pointerup', onPointerUp);
+  pickerWindow.addEventListener('pointercancel', onPointerCancel);
+  pickerWindow.addEventListener('wheel', onWheel, { passive: false });
+  window.addEventListener('resize', () => render(false));
 })();
