@@ -1,7 +1,12 @@
 /**
- * Prototipo 3: ruleta vertical + valor central glitch (ascii.rest).
- * Minimalista B/N. Sin fondo, sin textos extra.
+ * TiraDados - prototipo 3 (migrado a Android/offline).
+ * Ruleta vertical + valor central glitch.
+ * Animaciones ASCII locales basadas en piezas de ascii.rest (MIT).
  */
+import { mount } from './vendor/mount.js';
+import * as glitch from './vendor/glitch.js';
+import * as bigText from './vendor/big-text.js';
+
 (() => {
   'use strict';
 
@@ -28,17 +33,20 @@
   // ---------- DOM ----------
   const pickerWindow = document.getElementById('picker-window');
   const pickerTrack = document.getElementById('picker-track');
-  const resultGlitch = document.getElementById('result-glitch');
+  const resultEl = document.getElementById('result-glitch');
 
   let index = DICE.indexOf(20);
   if (index < 0) index = 0;
-  let offset = 0; // px de arrastre en curso
+  let offset = 0;
   let dragging = false;
   let pointerId = null;
   let startY = 0;
   let startOffset = 0;
   let moved = false;
   let lastWheelAt = 0;
+
+  let stopResult = null;
+  const stopItems = [];
 
   function itemH() {
     const first = pickerTrack.querySelector('.picker-item');
@@ -51,20 +59,49 @@
     return DICE[mod(index, DICE.length)];
   }
 
+  function clearResult() {
+    if (typeof stopResult === 'function') {
+      try { stopResult(); } catch (_) {}
+      stopResult = null;
+    }
+  }
+
+  function setResult(value) {
+    clearResult();
+    resultEl.textContent = '';
+    try {
+      stopResult = mount(resultEl, glitch, { text: String(value) });
+    } catch (err) {
+      console.error('glitch mount error', err);
+      resultEl.textContent = String(value);
+    }
+  }
+
   function buildItems() {
+    // stop previous mounts
+    while (stopItems.length) {
+      const s = stopItems.pop();
+      try { s && s(); } catch (_) {}
+    }
     pickerTrack.innerHTML = '';
+
     DICE.forEach((sides) => {
       const item = document.createElement('div');
       item.className = 'picker-item';
       item.dataset.sides = String(sides);
 
-      const art = document.createElement('ascii-art');
-      art.setAttribute('piece', 'big-text');
-      art.setAttribute('options', JSON.stringify({ text: 'D' + sides }));
-      art.textContent = 'D' + sides; // fallback
-
-      item.appendChild(art);
+      const pre = document.createElement('pre');
+      pre.className = 'ascii-pre';
+      pre.textContent = 'D' + sides; // fallback
+      item.appendChild(pre);
       pickerTrack.appendChild(item);
+
+      try {
+        const stop = mount(pre, bigText, { text: 'D' + sides });
+        stopItems.push(stop);
+      } catch (err) {
+        console.error('big-text mount error', err);
+      }
     });
   }
 
@@ -98,10 +135,6 @@
     index = clampIndex(index + steps);
     offset = 0;
     render(true);
-  }
-
-  function setResult(value) {
-    resultGlitch.setAttribute('options', JSON.stringify({ text: String(value) }));
   }
 
   function rollSelected() {

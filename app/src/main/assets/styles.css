@@ -55,11 +55,13 @@ html, body {
   justify-content: center;
   overflow: hidden;
 }
+.glitch-wrap .ascii-pre,
 .glitch-wrap ascii-art {
   width: 100%;
   color: #fff;
   display: block;
 }
+.glitch-wrap .ascii-pre,
 .glitch-wrap ascii-art pre {
   margin: 0 auto;
   width: 100%;
@@ -116,12 +118,14 @@ html, body {
   opacity: 1;
   transform: scale(1);
 }
+.picker-item .ascii-pre,
 .picker-item ascii-art {
   width: 100%;
   color: inherit;
   display: block;
   pointer-events: none; /* el tap/drag lo maneja la ventana */
 }
+.picker-item .ascii-pre,
 .picker-item ascii-art pre {
   margin: 0 auto;
   text-align: center;
@@ -151,9 +155,9 @@ html, body {
 @media (max-width: 520px) {
   .overlay { padding: 18px 10px 22px; gap: 18px; }
   .glitch-wrap { min-height: 150px; }
-  .glitch-wrap ascii-art pre { font-size: clamp(8px, 2.8vw, 14px); }
+  .glitch-wrap .ascii-pre, .glitch-wrap ascii-art pre { font-size: clamp(8px, 2.8vw, 14px); }
   .picker-window { height: 180px; }
   .picker-item { height: 60px; }
   .picker-fade { height: 60px; }
-  .picker-item ascii-art pre { font-size: clamp(6px, 2.2vw, 10px); }
+  .picker-item .ascii-pre, .picker-item ascii-art pre { font-size: clamp(6px, 2.2vw, 10px); }
 }
